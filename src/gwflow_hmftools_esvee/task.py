@@ -1,13 +1,16 @@
 import json
 import shlex
+from collections.abc import Mapping
 from importlib.resources import files
 from pathlib import Path
 
 from gwflow import Task, task_template
+from gwflow_genomics import BamSample
 
-from .inputs import TextInput
-from .parameters import CountParameters
-from .resources import Resources
+from .inputs import EsveeReference
+from .resources import job_budget
+
+_PREFIX = "/opt/conda/envs/runtime"
 
 
 def _image(path):
@@ -22,39 +25,62 @@ def _image(path):
     return manifest["runtime"]["registry_ref"]
 
 
+_BUILD_IMAGE = """import org.broadinstitute.hellbender.utils.bwa.BwaMemIndex;
+
+class BuildImage {
+    public static void main(String[] args) {
+        BwaMemIndex.createIndexImageFromFastaFile(args[0], args[0] + ".img");
+    }
+}
+"""
+
+
 @task_template
-def count_lines(
-    *,
-    text: TextInput,
-    parameters: CountParameters,
-    resources: Resources = Resources(),
-    image: str | Path | None = None,
-) -> Task:
-    """Retain the number of UTF-8 lines meeting the requested length."""
-    if not isinstance(text, TextInput) or not isinstance(parameters, CountParameters):
-        raise TypeError("Expected TextInput and CountParameters")
-    if not isinstance(resources, Resources):
-        raise TypeError("Expected Resources")
-    task = Task(inputs=[text.path])
-    target = task.target(
-        "count",
-        inputs=[text.path],
-        stage_as={"input.txt": text.path},
-        outputs=["count.txt"],
-        cores=1,
-        memory=resources.memory,
-        walltime=resources.walltime,
-        image=_image(image),
-    )
-    # Include the computation and its effective arguments in the tracked command.
-    program = (
-        "import sys\n"
-        "minimum = int(sys.argv[1])\n"
-        "with open('input.txt', encoding='utf-8') as lines:\n"
-        "    print(sum(len(line.rstrip('\\n')) >= minimum for line in lines))"
-    )
-    command = ["micromamba", "run", "-p", "/opt/conda/envs/runtime",
-               "python", "-Ic", program, str(parameters.minimum_length)]
-    target << shlex.join(command) + " > count.txt"
-    task.retain("count", source=target.output("count.txt"), path="count.txt")
+def esvee(*, tumor: BamSample, normal: BamSample, reference: EsveeReference,
+          resources: Mapping, image: str | Path | None = None) -> Task:
+    """Call paired structural variants with ESVEE and retain all three indexed VCFs."""
+    if not isinstance(tumor, BamSample) or not isinstance(normal, BamSample):
+        raise TypeError("tumor and normal must be BamSample instances")
+    if not isinstance(reference, EsveeReference):
+        raise TypeError("reference must be an EsveeReference")
+    if tumor.sample_name == normal.sample_name:
+        raise ValueError("Sample names must be distinct")
+    if any(len(s.sample_name + ".esvee.prep.fragment_length.tsv") > 255 for s in (tumor, normal)):
+        raise ValueError("ESVEE filename exceeds 255 bytes")
+    options, heap = job_budget(resources)
+    staged = {
+        "tumor.bam": tumor.bam, "tumor.bam.bai": tumor.bai,
+        "normal.bam": normal.bam, "normal.bam.bai": normal.bai,
+        "reference.fa": reference.fasta, "reference.fa.fai": reference.fai,
+        "reference.dict": reference.sequence_dict,
+    }
+    run = ["micromamba", "run", "-p", _PREFIX]
+    checks = files(__package__).joinpath("preflight.py").read_text()
+    steps = [shlex.join([*run, "python", "-Ic", checks, tumor.sample_name, normal.sample_name])]
+    if reference.genome_image is None:
+        # Use the same JNI library to build and read the index image.
+        steps.append("printf '%s' " + shlex.quote(_BUILD_IMAGE) + " > BuildImage.java")
+        steps.append(shlex.join([*run, "java", f"-Xmx{heap}m", "-cp",
+                                 f"{_PREFIX}/share/hmftools-esvee-2.0.1-2/esvee.jar",
+                                 "BuildImage.java", "reference.fa"]))
+    else:
+        staged["reference.fa.img"] = reference.genome_image
+    outputs = {}
+    for kind in ("somatic", "germline", "unfiltered"):
+        name = f"{tumor.sample_name}.esvee.{kind}.vcf.gz"
+        outputs[kind + "_vcf"] = name
+        outputs[kind + "_tbi"] = name + ".tbi"
+    task = Task(inputs=list(staged.values()))
+    target = task.target("process", inputs=task.inputs, stage_as=staged,
+                         outputs=list(outputs.values()), image=_image(image), **options)
+    steps.append(shlex.join([
+        *run, "esvee", f"-Xmx{heap}m", "-tumor", tumor.sample_name, "-tumor_bam", "tumor.bam",
+        "-reference", normal.sample_name, "-reference_bam", "normal.bam",
+        "-ref_genome", "reference.fa", "-ref_genome_version", "38",
+        "-bamtool", f"{_PREFIX}/bin/sambamba", "-sequencing_type", "ILLUMINA",
+        "-threads", str(options["cores"]), "-esvee_prep_dir", "./", "-output_dir", "./",
+    ]))
+    target << " && ".join(steps)
+    for key, filename in outputs.items():
+        task.retain(key, source=target.output(filename), path=filename)
     return task
