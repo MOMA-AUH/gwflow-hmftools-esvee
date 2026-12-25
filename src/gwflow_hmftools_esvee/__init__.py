@@ -1,6 +1,8 @@
-from .inputs import TextInput
-from .parameters import CountParameters
-from .resources import Resources
-from .task import count_lines
+"""One ESVEE Task per matched tumor and normal pair."""
 
-__all__ = ["TextInput", "CountParameters", "Resources", "count_lines"]
+from gwflow_genomics import BamSample
+
+from .inputs import EsveeReference
+from .task import esvee
+
+__all__ = ["BamSample", "EsveeReference", "esvee"]

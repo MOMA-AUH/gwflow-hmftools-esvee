@@ -3,9 +3,18 @@ from pathlib import Path
 
 
 @dataclass(frozen=True)
-class TextInput:
-    path: str | Path
+class EsveeReference:
+    """GRCh38 reference and optional prebuilt BWA-MEM index image."""
+
+    fasta: str | Path
+    fai: str | Path
+    sequence_dict: str | Path
+    genome_image: str | Path | None = None
 
     def __post_init__(self):
-        if not isinstance(self.path, (str, Path)) or not Path(self.path).name:
-            raise ValueError("Provide a text file path")
+        for name in ("fasta", "fai", "sequence_dict", "genome_image"):
+            value = getattr(self, name)
+            if value is None and name == "genome_image":
+                continue
+            if not isinstance(value, (str, Path)) or not Path(value).name:
+                raise ValueError(f"{name} requires a file path")

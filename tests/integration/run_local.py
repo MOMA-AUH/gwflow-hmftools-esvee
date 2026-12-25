@@ -1,6 +1,7 @@
 """Exercise the same workflow a user runs, against a fresh Conda installation."""
 
 import argparse
+import gzip
 import hashlib
 import json
 import os
@@ -17,7 +18,14 @@ from gwf.backends.local import get_socket_path
 
 ROOT = Path(__file__).resolve().parents[2]
 GWFLOW = Path(sys.prefix, "bin", "gwflow")
-TASK = "summary__example"
+TASK = "esvee__example"
+
+
+def container(work, image, *args):
+    return subprocess.check_output([
+        "apptainer", "exec", "--cleanenv", "--bind", f"{work}:/fixture", "--pwd", "/fixture",
+        str(image), "micromamba", "run", "-p", "/opt/conda/envs/runtime", *args,
+    ], text=True)
 
 
 def gwflow(*args):
@@ -30,28 +38,43 @@ def status():
     return row
 
 
+def check_results(results):
+    for kind in ("somatic", "germline", "unfiltered"):
+        vcf = results / f"Case-T.esvee.{kind}.vcf.gz"
+        with gzip.open(vcf, "rt") as stream:
+            rows = [line.rstrip().split("\t") for line in stream if not line.startswith("##")]
+        assert rows[0][-2:] == ["Case-N", "Case-T"]
+        expected = [] if kind == "germline" else [("chr1", "70000"), ("chr1", "70251")]
+        assert [(r[0], r[1]) for r in rows[1:]] == expected, rows
+        with gzip.open(str(vcf) + ".tbi", "rb") as stream:
+            assert stream.read(4) == b"TBI\x01"
+
+
 def exercise(work):
-    def run(expected):
+    def run():
         gwflow("run", TASK)
         gwflow("wait", TASK, "--interval", "1", "--timeout", "600")
-        assert (work / "results/summary/count.txt").read_text() == f"{expected}\n"
+        check_results(work / "results/esvee")
         row = status()
         assert row["next_action"] == "reuse" and row["attempt_id"], row
         return row["attempt_id"]
 
-    first = run(2)
+    first = run()
     gwflow("clean", TASK, "--delete")
+    check_results(work / "results/esvee")
     assert status()["next_action"] == "reuse"
-    assert run(2) == first
-    (work / "profile.toml").write_text("[count]\nminimum_length = 2\n")
+    assert run() == first
+    profile = work / "profile.toml"
+    profile.write_text(profile.read_text().replace("cores = 1", "cores = 2"))
     assert status()["next_action"] == "run"
-    second = run(1)
+    second = run()
     assert first != second
     return {"initial_attempt": first, "changed_attempt": second}
 
 
 def setup(work, image):
-    for name in ("workflow.py", "profile.toml", "lines.txt"):
+    container(work, image, "python", "-Ic", (ROOT / "example/prepare.py").read_text())
+    for name in ("workflow.py", "profile.toml"):
         shutil.copy(ROOT / "example" / name, work)
     package = files("gwflow_hmftools_esvee")
     assert Path(package).resolve().is_relative_to(Path(sys.prefix).resolve())
@@ -63,6 +86,7 @@ def setup(work, image):
     return {
         "gwflow": version("gwflow"),
         "package": version("gwflow-hmftools-esvee"),
+        "genomics": version("gwflow-genomics"),
         "sif_sha256": sha,
         "image_registry_ref": manifest.get("runtime", {}).get("registry_ref"),
     }
