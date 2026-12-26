@@ -17,7 +17,8 @@ class EsveeTests(unittest.TestCase):
         self.assertCountEqual(target.inputs, ["a", "ai", "b", "bi", "ref", "fai", "dict", "img"])
         self.assertEqual(target.stage_as["reference.fa.img"], "img")
         self.assertEqual(set(task.retained), {f"{kind}_{ext}" for kind in ("somatic", "germline", "unfiltered")
-                                               for ext in ("vcf", "tbi")})
+                                               for ext in ("vcf", "tbi")} | {"discordant_stats"})
+        self.assertIn("T.esvee.prep.disc_stats.tsv", target.outputs)
         self.assertNotIn("BuildImage.java", target.spec)
         generated = build(reference=EsveeReference("ref", "fai", "dict")).targets["process"]
         self.assertIn("BuildImage.java", generated.spec)

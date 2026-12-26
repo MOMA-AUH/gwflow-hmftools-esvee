@@ -38,7 +38,7 @@ class BuildImage {
 @task_template
 def esvee(*, tumor: BamSample, normal: BamSample, reference: EsveeReference,
           resources: Mapping, image: str | Path | None = None) -> Task:
-    """Call paired structural variants with ESVEE and retain all three indexed VCFs."""
+    """Call paired structural variants with ESVEE and retain indexed VCFs and discordant read statistics."""
     if not isinstance(tumor, BamSample) or not isinstance(normal, BamSample):
         raise TypeError("tumor and normal must be BamSample instances")
     if not isinstance(reference, EsveeReference):
@@ -65,7 +65,7 @@ def esvee(*, tumor: BamSample, normal: BamSample, reference: EsveeReference,
                                  "BuildImage.java", "reference.fa"]))
     else:
         staged["reference.fa.img"] = reference.genome_image
-    outputs = {}
+    outputs = {"discordant_stats": f"{tumor.sample_name}.esvee.prep.disc_stats.tsv"}
     for kind in ("somatic", "germline", "unfiltered"):
         name = f"{tumor.sample_name}.esvee.{kind}.vcf.gz"
         outputs[kind + "_vcf"] = name

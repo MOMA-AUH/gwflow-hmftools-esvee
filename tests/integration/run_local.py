@@ -1,6 +1,7 @@
 """Exercise the same workflow a user runs, against a fresh Conda installation."""
 
 import argparse
+import csv
 import gzip
 import hashlib
 import json
@@ -39,6 +40,11 @@ def status():
 
 
 def check_results(results):
+    with (results / "Case-T.esvee.prep.disc_stats.tsv").open() as stream:
+        counts, = csv.DictReader(stream, delimiter="\t")
+    assert int(counts["TotalReads"]) == 160
+    assert 0 < int(counts["PrepReads"]) <= 160
+    assert int(counts["Translocation"]) == 0
     for kind in ("somatic", "germline", "unfiltered"):
         vcf = results / f"Case-T.esvee.{kind}.vcf.gz"
         with gzip.open(vcf, "rt") as stream:
