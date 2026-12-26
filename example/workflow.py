@@ -18,3 +18,4 @@ analysis = gwf.task(
     key="example",
     result_dir="esvee",
 )
+discordant_stats = analysis.outputs["discordant_stats"]

@@ -4,6 +4,8 @@ Run ESVEE 2.0.1 on a paired Illumina whole genome with GRCh38. Supply
 coordinate-sorted BAMs, indexes, and distinct names matching all read groups.
 See [the workflow](example/workflow.py). The task retains `somatic_vcf`,
 `germline_vcf`, and `unfiltered_vcf`, each with a matching `_tbi` output.
+Use `discordant_stats` for the paired read statistics collected during
+ESVEE preparation. The TSV uses the tumor sample name.
 
 For real data, pass `genome_image` to `EsveeReference` with a BWA-MEM
 `.img` built for the identical FASTA and contig order. If omitted, the
