@@ -2,7 +2,7 @@
 
 from gwflow_genomics import BamSample
 
-from .inputs import EsveeReference
+from .inputs import EsveeAnnotations, EsveeReference
 from .task import esvee
 
-__all__ = ["BamSample", "EsveeReference", "esvee"]
+__all__ = ["EsveeAnnotations", "BamSample", "EsveeReference", "esvee"]

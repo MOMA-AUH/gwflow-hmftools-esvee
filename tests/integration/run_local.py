@@ -70,8 +70,8 @@ def exercise(work):
     check_results(work / "results/esvee")
     assert status()["next_action"] == "reuse"
     assert run() == first
-    profile = work / "profile.toml"
-    profile.write_text(profile.read_text().replace("cores = 1", "cores = 2"))
+    with (work / "data/pon.bed").open("a") as stream:
+        print("chr1\t1000\t1001\t.\t6\t+", file=stream)
     assert status()["next_action"] == "run"
     second = run()
     assert first != second

@@ -1,5 +1,7 @@
 # gwflow-hmftools-esvee
 
+Supply EsveeAnnotations to use cohort panels, hotspot, repeat-mask, and unmapping resources. A decoy BWA image is optional.
+
 Run ESVEE 2.0.1 on a paired Illumina whole genome with GRCh38. Supply
 coordinate-sorted BAMs, indexes, and distinct names matching all read groups.
 See [the workflow](example/workflow.py). The task retains `somatic_vcf`,
@@ -13,8 +15,8 @@ task builds it in its working directory. Budget extra memory, time, and
 disk space for indexing. Use standard GRCh38 chromosome ordering. ESVEE
 uses contig order to interpret alignments.
 
-This version omits cohort panels, hotspot, repeat-mask, decoy, and
-unmapping resources. Review filters. Scientific agreement with the upstream
+Use matching BED and BEDPE panels, a hotspot BEDPE, RepeatMasker
+annotations, and an unmapping TSV with the reference build. Review filters. Scientific agreement with the upstream
 pipeline has not been evaluated.
 
 ## Install for a workflow

@@ -32,3 +32,11 @@ for sample in ("Case-T", "Case-N"):
     subprocess.run(["samtools", "sort", "-o", bam, sam], check=True)
     subprocess.run(["samtools", "index", bam], check=True)
     sam.unlink()
+
+
+# Test-only regions away from the simulated deletion.
+(data / "pon.bed").write_text("chr1\t500\t501\t.\t5\t+\n")
+(data / "pon.bedpe").write_text("chr1\t500\t501\tchr1\t800\t801\t.\t5\t+\t-\n")
+(data / "hotspots.bedpe").write_text("chr1\t500\t501\tchr1\t800\t801\tTEST1_TEST2\t0\t+\t-\n")
+(data / "unmap.tsv").write_text("Chromosome\tPosStart\tPosEnd\tMaxDepth\nchr1\t2000\t2100\t500\n")
+(data / "repeats.fa").write_text("SW\nscore\n\n100 0 0 0 chr1 3000 3050 (0) + TEST LINE 1 50 (0) 1\n")

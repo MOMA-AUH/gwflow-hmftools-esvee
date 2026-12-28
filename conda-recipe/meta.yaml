@@ -28,6 +28,7 @@ test:
     - gwflow_hmftools_esvee
   commands:
     - python -c "from gwflow_hmftools_esvee import BamSample, EsveeReference, esvee; assert 'discordant_stats' in esvee(tumor=BamSample('T','t','ti'), normal=BamSample('N','n','ni'), reference=EsveeReference('ref','fai','dict','img'), resources=dict(cores=1,memory='2g',walltime='00:15:00'), image='/example.sif').retained"
+    - python -c "from inspect import signature; from gwflow_hmftools_esvee import esvee; assert set(['annotations']) <= signature(esvee).parameters.keys()"
     - python -c "import json; from importlib.resources import files; json.loads(files('gwflow_hmftools_esvee').joinpath('image-manifest.json').read_text())"
 
 about:

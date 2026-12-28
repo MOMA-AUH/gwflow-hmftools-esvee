@@ -11,6 +11,15 @@ def build(**changes):
 
 
 class EsveeTests(unittest.TestCase):
+    def test_panel_and_decoy_inputs(self):
+        from gwflow_hmftools_esvee import EsveeAnnotations
+        annotations = EsveeAnnotations("sgl.gz", "sv.gz", "hot", "mask.gz", "unmap", "decoy")
+        target = build(annotations=annotations).targets["process"]
+        self.assertIn("-decoy_genome decoy.img", target.spec)
+        self.assertEqual(target.stage_as["pon.bedpe.gz"], "sv.gz")
+        self.assertEqual(target.stage_as["hotspots.bedpe"], "hot")
+        self.assertIn("-repeat_mask_file repeats.fa.gz", target.spec)
+
     def test_paired_calls(self):
         task = build()
         target = task.targets["process"]
