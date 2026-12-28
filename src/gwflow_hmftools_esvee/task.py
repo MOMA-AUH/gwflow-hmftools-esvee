@@ -7,7 +7,7 @@ from pathlib import Path
 from gwflow import Task, task_template
 from gwflow_genomics import BamSample
 
-from .inputs import EsveeReference
+from .inputs import EsveeAnnotations, EsveeReference
 from .resources import job_budget
 
 _PREFIX = "/opt/conda/envs/runtime"
@@ -37,7 +37,8 @@ class BuildImage {
 
 @task_template
 def esvee(*, tumor: BamSample, normal: BamSample, reference: EsveeReference,
-          resources: Mapping, image: str | Path | None = None) -> Task:
+          resources: Mapping, annotations: EsveeAnnotations | None = None,
+         image: str | Path | None = None) -> Task:
     """Call paired structural variants with ESVEE and retain indexed VCFs and discordant read statistics."""
     if not isinstance(tumor, BamSample) or not isinstance(normal, BamSample):
         raise TypeError("tumor and normal must be BamSample instances")
@@ -70,6 +71,24 @@ def esvee(*, tumor: BamSample, normal: BamSample, reference: EsveeReference,
         name = f"{tumor.sample_name}.esvee.{kind}.vcf.gz"
         outputs[kind + "_vcf"] = name
         outputs[kind + "_tbi"] = name + ".tbi"
+    extra = []
+    if annotations is not None:
+        if not isinstance(annotations, EsveeAnnotations):
+            raise TypeError("annotations must be EsveeAnnotations")
+        files_to_stage = [
+            ("-pon_sgl_file", "pon.bed", annotations.pon_breakends),
+            ("-pon_sv_file", "pon.bedpe", annotations.pon_breakpoints),
+            ("-known_hotspot_file", "hotspots.bedpe", annotations.known_hotspots),
+            ("-repeat_mask_file", "repeats.fa", annotations.repeat_mask),
+            ("-unmap_regions", "unmap.tsv", annotations.unmap_regions),
+            ("-decoy_genome", "decoy.img", annotations.decoy_image),
+        ]
+        for option, name, path in files_to_stage:
+            if path is not None:
+                if str(path).endswith(".gz"):
+                    name += ".gz"
+                staged[name] = path
+                extra.extend([option, name])
     task = Task(inputs=list(staged.values()))
     target = task.target("process", inputs=task.inputs, stage_as=staged,
                          outputs=list(outputs.values()), image=_image(image), **options)
@@ -78,7 +97,7 @@ def esvee(*, tumor: BamSample, normal: BamSample, reference: EsveeReference,
         "-reference", normal.sample_name, "-reference_bam", "normal.bam",
         "-ref_genome", "reference.fa", "-ref_genome_version", "38",
         "-bamtool", f"{_PREFIX}/bin/sambamba", "-sequencing_type", "ILLUMINA",
-        "-threads", str(options["cores"]), "-esvee_prep_dir", "./", "-output_dir", "./",
+        *extra, "-threads", str(options["cores"]), "-esvee_prep_dir", "./", "-output_dir", "./",
     ]))
     target << " && ".join(steps)
     for key, filename in outputs.items():
